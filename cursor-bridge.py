@@ -6,6 +6,7 @@ stdout: "<x> <y>" each time the pointer moves, and
         "arrow" is printed once at startup too.
 stdin:  "cursor hide" / "cursor show" lines, which hide or show the real
         compositor cursor while the service draws the enlarged one,
+        "pause" / "resume", which stop and restart position polling,
         "theme", which exports the current cursor theme's arrow image, and
         "size <px>" / "size default", which set the everyday cursor size.
 
@@ -286,14 +287,15 @@ def main():
     last_position = None
     last_move = 0.0
     next_poll = 0.0
+    paused = False
 
     report_theme()
 
     try:
         while True:
             now = time.monotonic()
-            interval = FAST_INTERVAL if now - last_move < IDLE_AFTER else IDLE_INTERVAL
-            ready, _, _ = select.select([stdin], [], [], max(0.0, next_poll - now))
+            timeout = None if paused else max(0.0, next_poll - now)
+            ready, _, _ = select.select([stdin], [], [], timeout)
 
             if ready:
                 data = os.read(stdin, 4096)
@@ -304,7 +306,12 @@ def main():
                 commands = [line.decode(errors="replace").strip() for line in lines]
                 for command in commands:
                     name, _, argument = command.partition(" ")
-                    if command == THEME_COMMAND:
+                    if command == "pause":
+                        paused = True
+                    elif command == "resume":
+                        paused = False
+                        next_poll = 0.0
+                    elif command == THEME_COMMAND:
                         report_theme()
                     elif name == SIZE_COMMAND:
                         set_size(path, argument.strip())
@@ -316,16 +323,22 @@ def main():
                             pass
                 continue
 
-            next_poll = now + interval
+            # Schedule from the actual poll. Using the time before select
+            # would leave the next deadline due as soon as the wait ends.
+            now = time.monotonic()
             try:
                 x, y = (int(value) for value in request(path, "/cursorpos").split(","))
             except (OSError, ValueError):
+                next_poll = now + IDLE_INTERVAL
                 continue
 
             if (x, y) != last_position:
                 last_position = (x, y)
                 last_move = now
                 print(x, y, flush=True)
+
+            interval = FAST_INTERVAL if now - last_move < IDLE_AFTER else IDLE_INTERVAL
+            next_poll = now + interval
     finally:
         if hidden:
             try:

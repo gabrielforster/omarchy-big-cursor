@@ -299,6 +299,18 @@ Item {
     }
   }
 
+  // Keep tracking the pointer until the real cursor is visible again,
+  // even when a long hold or a preview outlasts the idle timeout.
+  IdleMonitor {
+    id: input
+    timeout: 1
+    respectInhibitors: false
+  }
+
+  readonly property bool pausePolling: input.isIdle && !root.enlarged
+  onPausePollingChanged: if (bridge.running)
+    bridge.write(root.pausePolling ? "pause\n" : "resume\n")
+
   Process {
     id: bridge
     command: ["python3", "-u", root.bridgePath]
@@ -316,6 +328,7 @@ Item {
     onRunningChanged: if (running) {
       root.refreshCursorTheme()
       root.applyCursorSize()
+      if (root.pausePolling) bridge.write("pause\n")
       root.cursorHidden = root.enlarged
       bridge.write(root.enlarged ? "cursor hide\n" : "cursor show\n")
     }

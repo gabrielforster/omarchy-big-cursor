@@ -43,6 +43,26 @@ class PositionTest(BridgeTest):
         self.hyprland.position = (101, 200)
         self.assertEqual(bridge.wait_for("101 "), ["101", "200"])
 
+    def test_pause_stops_requests_until_resume(self):
+        bridge = self.start()
+        self.assertEqual(bridge.wait_for("100 "), ["100", "200"])
+        # A command after pause confirms the bridge has processed it.
+        bridge.send("pause", "cursor show")
+        self.assertTrue(self.wait_for_request(SHOW))
+        count = self.hyprland.position_requests
+        self.hyprland.position = (150, 200)
+        self.assertIsNone(bridge.wait_for("150 ", timeout=0.2))
+        self.assertEqual(self.hyprland.position_requests, count)
+        bridge.send("resume")
+        self.assertEqual(bridge.wait_for("150 "), ["150", "200"])
+
+    def test_paused_bridge_restores_cursor_on_exit(self):
+        bridge = self.start()
+        bridge.send("pause", "cursor hide")
+        self.assertTrue(self.wait_for_request(HIDE))
+        self.assertEqual(bridge.close(), 0)
+        self.assertEqual(self.hyprland.requests, [HIDE, SHOW])
+
 
 class CursorVisibilityTest(BridgeTest):
     def test_hides_and_shows_the_real_cursor(self):

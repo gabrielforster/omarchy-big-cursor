@@ -208,6 +208,7 @@ class FakeHyprland:
     def __init__(self, session, position=(100, 200)):
         self.position = position
         self.requests = []
+        self.position_requests = 0
         directory = os.path.join(session.runtime, "hypr", "test")
         os.makedirs(directory)
         self.server = socket.socket(socket.AF_UNIX)
@@ -227,6 +228,7 @@ class FakeHyprland:
             with connection:
                 request = connection.recv(4096).decode()
                 if request == "/cursorpos":
+                    self.position_requests += 1
                     connection.sendall(("%d, %d" % self.position).encode())
                 else:
                     self.requests.append(request)
