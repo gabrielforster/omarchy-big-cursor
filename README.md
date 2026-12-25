@@ -86,8 +86,12 @@ The same settings live on the plugin's entry in
 
 - `cursor-bridge.py` is one long-lived process. It polls `cursorpos` on
   Hyprland's request socket (125 Hz while the pointer moves, 20 Hz when it is
-  still) and prints positions. It also hides and shows the real cursor and sets
-  its size when the service asks.
+  still) and prints positions. After a second without input, Quickshell's
+  Wayland idle monitor pauses polling until input resumes. The bridge keeps
+  tracking an enlarged cursor and always listens for commands. If no idle
+  notifications arrive, polling continues as before.
+  The bridge also hides and shows the real cursor and sets its size when the
+  service asks.
 - Hyprland forgets a size set with `setcursor` when you log out, so the service
   applies `baseSize` again every time the shell starts. The desktop
   `cursor-size` setting is not touched, because dconf would keep it after the
